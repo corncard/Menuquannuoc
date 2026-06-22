@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+<title>🍳 Màn Hình Bếp</title>
+<style>
+  :root{
+    --oak: #8a5a3c;
+    --oak-dark: #5e3b25;
+    --oak-light: #c89b73;
+    --cream: #fdf8f1;
+    --white: #ffffff;
+    --text: #3b2a1f;
+    --accent: #d97b3e;
+    --green: #4c8c4a;
+    --green-dark: #366b35;
+    --shadow: 0 4px 14px rgba(94,59,37,0.2);
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    font-family: 'Segoe UI', Roboto, -apple-system, sans-serif;
+    background: linear-gradient(180deg, var(--cream) 0%, #f0e0c9 100%);
+    color: var(--text);
+    -webkit-tap-highlight-color: transparent;
+  }
+  header{
+    background: linear-gradient(135deg, var(--oak) 0%, var(--oak-dark) 100%);
+    color: var(--white);
+    padding: 16px;
+    text-align:center;
+    position: sticky;
+    top:0;
+    z-index: 10;
+    box-shadow: var(--shadow);
+    border-bottom: 5px solid var(--oak-light);
+  }
+  header h1{ font-size: 19px; }
+  .status-row{
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    gap: 8px;
+    margin-top: 4px;
+    font-size: 12px;
+    opacity: 0.9;
+  }
+  .dot{
+    width:8px;height:8px;border-radius:50%;
+    background: #6fe06f;
+    box-shadow: 0 0 6px #6fe06f;
+  }
+  #orderList{
+    padding: 14px 12px 40px;
+    max-width: 600px;
+    margin: 0 auto;
+  }
+  .order-card{
+    background: var(--white);
+    border: 2px solid var(--oak-light);
+    border-radius: 18px;
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
+    overflow: hidden;
+    animation: popIn 0.3s ease;
+  }
+  @keyframes popIn{
+    from{ opacity:0; transform: translateY(14px) scale(0.98); }
+    to{ opacity:1; transform: translateY(0) scale(1); }
+  }
+  .order-head{
+    background: var(--oak-dark);
+    color: var(--white);
+    padding: 12px 16px;
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+  }
+  .order-head .table-tag{
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+  }
+  .order-head .time-tag{
+    font-size: 13px;
+    opacity: 0.85;
+  }
+  .order-body{
+    padding: 14px 16px;
+  }
+  .order-item{
+    padding: 10px 0;
+    border-bottom: 1px dashed #e2cfb3;
+  }
+  .order-item:last-child{ border-bottom:none; }
+  .order-item-name{
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .order-item-name .qty-badge{
+    display:inline-block;
+    background: var(--accent);
+    color: var(--white);
+    border-radius: 8px;
+    padding: 1px 9px;
+    font-size: 14px;
+    margin-right: 8px;
+  }
+  .order-item-note{
+    margin-top: 4px;
+    font-size: 13px;
+    color: #a85b1f;
+    background: #fff3e3;
+    border-radius: 8px;
+    padding: 5px 9px;
+    display:inline-block;
+  }
+  .done-btn{
+    display:block;
+    width: 100%;
+    border: none;
+    background: var(--green);
+    color: var(--white);
+    font-size: 18px;
+    font-weight: 800;
+    padding: 16px;
+    letter-spacing: 1px;
+    cursor:pointer;
+  }
+  .done-btn:active{
+    background: var(--green-dark);
+  }
+  .empty-state{
+    text-align:center;
+    padding: 60px 20px;
+    color: #a98e6f;
+  }
+  .empty-state .emoji{ font-size: 50px; margin-bottom: 12px; }
+  .sound-toggle{
+    position: fixed;
+    bottom: 16px;
+    right: 16px;
+    background: var(--oak-dark);
+    color: var(--white);
+    border: none;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    font-size: 22px;
+    box-shadow: var(--shadow);
+    z-index: 20;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🍳 Màn Hình Bếp — Đơn Hàng Mới</h1>
+  <div class="status-row"><span class="dot"></span> Đang kết nối trực tiếp...</div>
+</header>
+
+<div id="orderList">
+  <div class="empty-state" id="emptyState">
+    <div class="emoji">🌿</div>
+    Chưa có đơn nào. Đang chờ khách gọi món...
+  </div>
+</div>
+
+<button class="sound-toggle" id="soundToggle" title="Bật/tắt âm báo">🔔</button>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import {
+    getFirestore, collection, query, where, orderBy,
+    onSnapshot, doc, updateDoc
+  } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+  // 🔧 PHẢI giống chính xác config trong index.html (cùng project Firebase)
+const firebaseConfig = {
+    apiKey: "AIzaSyDtOZ0SlJ61uIlk-EAfjeJIpU54jystsCc",
+    authDomain: "limittesterdrinks.firebaseapp.com",
+    projectId: "limittesterdrinks",
+    storageBucket: "limittesterdrinks.firebasestorage.app",
+    messagingSenderId: "1006293717454",
+    appId: "1:1006293717454:web:6b6d609b3663ac93551b9f"
+  };
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  const orderList = document.getElementById("orderList");
+  const emptyState = document.getElementById("emptyState");
+
+  // ===== Sound alert (Web Audio API, no external file needed) =====
+  let soundOn = true;
+  const soundToggle = document.getElementById("soundToggle");
+  soundToggle.addEventListener("click", ()=>{
+    soundOn = !soundOn;
+    soundToggle.textContent = soundOn ? "🔔" : "🔕";
+  });
+
+  let audioCtx;
+  function playDing(){
+    if(!soundOn) return;
+    try{
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const now = audioCtx.currentTime;
+      [880, 1320].forEach((freq, i)=>{
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.0001, now + i*0.18);
+        gain.gain.exponentialRampToValueAtTime(0.3, now + i*0.18 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + i*0.18 + 0.35);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + i*0.18);
+        osc.stop(now + i*0.18 + 0.4);
+      });
+    }catch(e){ console.warn("Audio error:", e); }
+  }
+
+  // Unlock audio on first tap (iOS/Safari requirement)
+  document.body.addEventListener("click", ()=>{
+    if(audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }, { once:false });
+
+  function fmtTime(ts){
+    if(!ts) return "...";
+    const d = ts.toDate ? ts.toDate() : new Date(ts);
+    return d.toLocaleTimeString("vi-VN", { hour:"2-digit", minute:"2-digit" });
+  }
+
+  let knownIds = new Set();
+  let firstLoad = true;
+
+  const q = query(
+    collection(db, "orders"),
+    where("status", "==", "pending"),
+    orderBy("timestamp", "asc")
+  );
+
+  onSnapshot(q, (snapshot)=>{
+    const orders = [];
+    snapshot.forEach(docSnap=>{
+      orders.push({ id: docSnap.id, ...docSnap.data() });
+    });
+
+    // Detect genuinely new orders (skip ding on initial page load)
+    if(!firstLoad){
+      orders.forEach(o=>{
+        if(!knownIds.has(o.id)) playDing();
+      });
+    }
+    knownIds = new Set(orders.map(o=>o.id));
+    firstLoad = false;
+
+    renderOrders(orders);
+  }, (error)=>{
+    console.error("Lỗi kết nối Firestore:", error);
+  });
+
+  function renderOrders(orders){
+    if(orders.length === 0){
+      orderList.innerHTML = "";
+      orderList.appendChild(emptyState);
+      return;
+    }
+
+    orderList.innerHTML = orders.map(order=>{
+      const itemsHtml = (order.items || []).map(item=>`
+        <div class="order-item">
+          <div class="order-item-name">
+            <span class="qty-badge">x${item.qty}</span>${item.name}
+          </div>
+          ${ item.note ? `<div class="order-item-note">📝 ${item.note}</div>` : "" }
+        </div>
+      `).join("");
+
+      return `
+        <div class="order-card" data-id="${order.id}">
+          <div class="order-head">
+            <div class="table-tag">🍽️ BÀN ${order.tableNumber}</div>
+            <div class="time-tag">${fmtTime(order.timestamp)}</div>
+          </div>
+          <div class="order-body">${itemsHtml}</div>
+          <button class="done-btn" data-id="${order.id}">✅ ĐÃ XONG</button>
+        </div>
+      `;
+    }).join("");
+
+    orderList.querySelectorAll(".done-btn").forEach(btn=>{
+      btn.addEventListener("click", async ()=>{
+        btn.disabled = true;
+        btn.textContent = "Đang lưu...";
+        try{
+          await updateDoc(doc(db, "orders", btn.dataset.id), { status: "completed" });
+        }catch(err){
+          console.error(err);
+          btn.disabled = false;
+          btn.textContent = "✅ ĐÃ XONG";
+        }
+      });
+    });
+  }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "hosting": {
+    "site": "menuquannuoc",
+
+    "public": "public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}
